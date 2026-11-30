@@ -157,6 +157,8 @@ label input, label select {
   padding: 12px 18px; margin-bottom: 14px; font-size: 13px; color: var(--warning); }
 .round-feedback b { display: block; margin-bottom: 4px; }
 .round-feedback p { margin: 2px 0; }
+.round-feedback p span { color: var(--foreground); font-weight: 600; }
+.round-feedback.is-exec { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-hover); }
 
 .question-list { display: flex; flex-direction: column; gap: 14px; }
 .question { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; }
@@ -175,10 +177,15 @@ label input, label select {
 .option-tag { font-size: 11px; color: var(--primary); font-weight: 600; }
 .option-note { flex-basis: 100%; padding-left: 26px; font-size: 12px; color: var(--muted-foreground); }
 
-.q-analysis, .q-feedback { border-top: 1px solid var(--border); padding-top: 11px; margin-top: 12px; font-size: 13px; }
-.q-analysis b, .q-feedback b { color: var(--muted-foreground); font-size: 12px; }
-.q-analysis p, .q-feedback p { margin: 4px 0 0; }
+.q-analysis, .q-feedback, .q-exec { border-top: 1px solid var(--border); padding-top: 11px; margin-top: 12px; font-size: 13px; }
+.q-analysis b, .q-feedback b, .q-exec b { color: var(--muted-foreground); font-size: 12px; }
+.q-analysis p, .q-feedback p, .q-exec p { margin: 4px 0 0; }
 .q-feedback b { color: var(--warning); }
+.q-exec b { color: var(--primary); }
+.q-issue { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 12px; white-space: nowrap; }
+.q-issue.issue-plan { color: var(--warning); background: var(--warning-soft); }
+.q-issue.issue-generate, .q-issue.issue-both { color: var(--destructive); background: var(--destructive-soft); }
+.question.is-rejected { border-left: 3px solid var(--destructive); }
 
 .dims { border-top: 1px solid var(--border); padding-top: 11px; margin-top: 12px; }
 .dims summary { cursor: pointer; font-size: 12px; color: var(--muted-foreground); }

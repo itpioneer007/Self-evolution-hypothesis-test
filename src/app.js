@@ -132,18 +132,29 @@
     return rows ? '<details class="dims"><summary>评分明细</summary><ul class="dim-list">' + rows + '</ul></details>' : '';
   }
 
+  function issueLabel(q) {
+    if (!q.issueType || q.passed === true || q.passed === null) return '';
+    const text = { plan: '方案问题', generate: '题目问题', both: '两者都有' }[q.issueType] || '';
+    return text ? '<span class="q-issue issue-' + esc(q.issueType) + '">' + text + '</span>' : '';
+  }
+
   function questionHtml(q) {
-    return '<article class="question">' +
+    return '<article class="question' + (q.passed === false ? ' is-rejected' : '') + '">' +
       '<div class="q-top">' +
         '<span class="q-no">第 ' + q.no + ' 题</span>' +
+        issueLabel(q) +
         '<span class="q-kp">' + esc(q.plan && q.plan.kp || '') + '</span>' +
         '<span class="q-score" style="color:' + scoreColor(q.score) + '">' +
           (q.score == null ? '未评分' : q.score + ' 分') + '</span>' +
       '</div>' +
       '<p class="q-prompt">' + esc(q.prompt || '（没有题干）') + '</p>' +
       '<ul class="options">' + (optionsHtml(q) || '<li class="muted">没有选项</li>') + '</ul>' +
-      (q.analysis ? '<div class="q-analysis"><b>这道题考的是</b><p>' + esc(q.analysis) + '</p></div>' : '') +
+      (q.analysis ? '<div class="q-analysis"><b>' +
+        (q.passed === false ? '错在哪里' : '这道题考的是') + '</b><p>' +
+        esc(q.analysis) + '</p></div>' : '') +
       (q.feedback ? '<div class="q-feedback"><b>给方案的建议</b><p>' + esc(q.feedback) + '</p></div>' : '') +
+      (q.feedbackToExecutor ? '<div class="q-exec"><b>给执行的修改意见</b><p>' +
+        esc(q.feedbackToExecutor) + '</p></div>' : '') +
       scoresHtml(q) +
       '</article>';
   }
@@ -151,10 +162,20 @@
   function detailHtml() {
     const r = state.rounds[state.selected];
     if (!r) return '<section class="detail"><p class="muted">没有可展示的题目。</p></section>';
-    const feedback = (r.feedback || []).length
-      ? '<div class="round-feedback"><b>本轮给下一轮方案的建议</b>' +
-        r.feedback.map(function (f) { return '<p>' + esc(f) + '</p>'; }).join('') + '</div>'
-      : '';
+    const planTips = (r.questions || []).filter(function (q) {
+      return q.issueType !== 'generate' && q.feedback;
+    }).map(function (q) { return { no: q.no, text: q.feedback }; });
+    const execTips = (r.questions || []).filter(function (q) {
+      return q.feedbackToExecutor;
+    }).map(function (q) { return { no: q.no, text: q.feedbackToExecutor }; });
+    const tipList = function (title, items, cls) {
+      if (!items.length) return '';
+      return '<div class="round-feedback ' + cls + '"><b>' + title + '</b>' +
+        items.map(function (x) { return '<p><span>第 ' + x.no + ' 题：</span>' +
+          esc(x.text) + '</p>'; }).join('') + '</div>';
+    };
+    const feedback = tipList('给下一轮方案的建议', planTips, 'is-plan') +
+      tipList('给执行的修改意见', execTips, 'is-exec');
     return '<section class="detail">' +
       '<header class="detail-head">' +
         '<div><h2>第 ' + r.no + ' 轮题目</h2>' +
