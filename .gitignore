@@ -23,3 +23,4 @@ verify-issue.png
 tools/bench-rounds-result.json
 tools/diagnose-result.json
 tools/diagnose-before.json
+tools/verify-stability-result.json
