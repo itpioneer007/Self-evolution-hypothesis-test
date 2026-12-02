@@ -115,8 +115,13 @@ async function main() {
     console.log('');
   }
 
-  const a = out[0.6].stats;
-  const b = out[0.1].stats;
+  require('fs').writeFileSync(
+    require('path').join(__dirname, 'verify-stability-result.json'),
+    JSON.stringify({ at: new Date().toISOString(), model: SHT.llm.config().model, n: N, question: QUESTION, result: out }, null, 2)
+  );
+
+  const a = out[0.6] && out[0.6].stats;
+  const b = out[0.1] && out[0.1].stats;
   if (a && b) {
     console.log('=== 对比 ===');
     console.log('0.6 → 0.1：标准差 ' + a.sd.toFixed(2) + ' → ' + b.sd.toFixed(2) +
@@ -148,6 +153,7 @@ async function main() {
     require('path').join(__dirname, 'verify-stability-result.json'),
     JSON.stringify({ at: new Date().toISOString(), model: SHT.llm.config().model, n: N, question: QUESTION, result: out }, null, 2)
   );
+  console.log('');
   console.log('明细已写入 tools/verify-stability-result.json');
 }
 

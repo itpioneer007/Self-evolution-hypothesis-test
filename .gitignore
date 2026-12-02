@@ -20,7 +20,7 @@ home-preview.png
 verify-issue.png
 
 # 批量测试的运行结果（每次跑都不一样，只留脚本）
-tools/bench-rounds-result.json
-tools/diagnose-result.json
-tools/diagnose-before.json
-tools/verify-stability-result.json
+tools/bench-*.json
+tools/diagnose-*.json
+tools/verify-stability-*.json
+tools/round-dump.json
