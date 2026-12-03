@@ -37,6 +37,36 @@
     return (u.allowedFunctionWords || []).concat(extra).join("、");
   }
 
+  function priorList(u) {
+    return u.priorUnits || [];
+  }
+
+  function priorWordsText(u) {
+    return (u.priorWords || [])
+      .map(function (w) {
+        return w.en + "（" + w.zh + "）";
+      })
+      .join("、");
+  }
+
+  function priorPatternsText(u) {
+    const out = [];
+    (u.priorPatterns || []).forEach(function (p) {
+      p.list.forEach(function (s) {
+        out.push("[" + p.unit + "] " + String(s).replace(/\s*\n\s*/g, " "));
+      });
+    });
+    return out.join("\n");
+  }
+
+  function priorUnitsText(u) {
+    return priorList(u)
+      .map(function (x) {
+        return x.id + " " + x.titleZh;
+      })
+      .join("、");
+  }
+
   function phonicsText(u) {
     const pairs = (u.phonics && u.phonics.pairs) || [];
     if (!pairs.length) return "本册没有语音板块，不要出语音题。";
@@ -91,13 +121,26 @@
             "；本单元功能：" +
             (u.functions || []).join("、"),
           "",
-          "词表（" + u.words.length + " 个）：" + wordsText(u),
+          "本单元新学词表（" + u.words.length + " 个）：" + wordsText(u),
           "",
           "句型表：\n" + patternsText(u),
           "",
           "语音点：" + phonicsText(u),
           "",
         ];
+        if (priorList(u).length) {
+          lines.push("学生是顺着单元学过来的，已经学完：" + priorUnitsText(u));
+          lines.push(
+            "前序已学词表（" +
+              u.priorWords.length +
+              " 个，学生已掌握）：" +
+              priorWordsText(u),
+          );
+          lines.push(
+            "前序词怎么用：可以进题目情境，也可以当干扰项；但本轮考点以本单元新学词为主，不要整轮都去考前序词。",
+          );
+          lines.push("");
+        }
         if (ctx.prevPlans && ctx.prevPlans.length) {
           lines.push("上一轮已经出过方案，请据此修订，不要另起新考点：");
           ctx.prevPlans.forEach(function (p, i) {
@@ -223,8 +266,17 @@
           });
           lines.push("");
         }
-        lines.push("可用词表：" + wordsText(u));
+        lines.push("可用词表·本单元新学（" + u.words.length + " 个）：" + wordsText(u));
         lines.push("");
+        if (priorList(u).length) {
+          lines.push(
+            "可用词表·前序单元已学（" +
+              u.priorWords.length +
+              " 个，学生已掌握，可作题干情境或干扰项，同样不算超纲）：" +
+              priorWordsText(u),
+          );
+          lines.push("");
+        }
         lines.push("可用功能词：" + funcText(u));
         lines.push("");
         lines.push("句型表原文（其中的词也算学过）：\n" + patternsText(u));
@@ -319,9 +371,13 @@
             u.id +
             " " +
             u.title,
-          "已学词汇：" + wordsText(u),
+          "已学词汇·本单元（" + u.words.length + " 个）：" + wordsText(u),
+          priorList(u).length
+            ? "已学词汇·前序单元（学生已掌握，同样不算超纲）：" + priorWordsText(u)
+            : "",
           "已学功能词：" + funcText(u),
-          "已学语法（句型表原文）：\n" + patternsText(u),
+          "已学语法·本单元（句型表原文）：\n" + patternsText(u),
+          priorList(u).length ? "已学语法·前序单元：\n" + priorPatternsText(u) : "",
           "兴趣与情境：" +
             u.topicDomain +
             "；" +

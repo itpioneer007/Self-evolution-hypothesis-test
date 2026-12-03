@@ -35,15 +35,25 @@
   function profileHtml() {
     const b = SHT.BOOKS.get(state.bookId) || SHT.BOOKS.current();
     const u = SHT.curriculum || b.getUnit(state.unitId) || b.units[0];
+    const prior = u.priorWords || [];
+    const priorUnits = (u.priorUnits || []).map(function (x) { return x.id; }).join('、');
     return '<div class="profile-card">' +
       '<div class="profile-head"><span class="profile-badge">已固定</span>学生画像</div>' +
-      '<p class="profile-note">画像由课程数据生成，出题时自动带入，不用填写。</p>' +
+      '<p class="profile-note">画像由课程数据生成，按单元顺序累计，出题时自动带入。</p>' +
       '<dl class="profile-list">' +
         '<div><dt>年级</dt><dd>' + esc(b.meta.grade || '四年级') + '</dd></div>' +
         '<div><dt>教材</dt><dd>' + esc(b.meta.shortName) + '</dd></div>' +
         '<div><dt>当前单元</dt><dd>' + esc(u.id + ' ' + u.title + '（' + u.titleZh + '）') + '</dd></div>' +
-        '<div><dt>已学词汇</dt><dd>' + (u.words || []).length + ' 个</dd></div>' +
-        '<div><dt>已学句型</dt><dd>' + (u.sentencePatterns || []).length + ' 条</dd></div>' +
+        '<div><dt>已学单元</dt><dd>' + esc(priorUnits ? priorUnits + '、' + u.id : u.id) + '</dd></div>' +
+        '<div><dt>已学词汇</dt><dd>' + (prior.length + (u.words || []).length) + ' 个</dd></div>' +
+        '<div><dt>本单元新词</dt><dd>' + (u.words || []).length + ' 个</dd></div>' +
+        '<div><dt>已学句型</dt><dd>' +
+          ((u.sentencePatterns || []).length +
+            priorUnits.split('、').filter(Boolean).reduce(function (n, id) {
+              const pu = b.getUnit(id);
+              return n + (pu && pu.sentencePatterns ? pu.sentencePatterns.length : 0);
+            }, 0)) +
+          ' 条</dd></div>' +
       '</dl>' +
       '</div>';
   }
