@@ -34,14 +34,26 @@ async function main() {
   console.log('--- 词表基线 ---');
   const WL = SHT.WORDLIST;
   const bookUnits = SHT.BOOKS.current().units.map(function (x) { return x.id; }).join(',');
-  assert('基线 111 词、十个单元，与教材单元一一对应',
-    WL.words.length === 111 && WL.units.length === 10 &&
+  assert('基线 172 词、十个单元，与教材单元一一对应',
+    WL.words.length === 172 && WL.units.length === 10 &&
     WL.units.map(function (x) { return x.id; }).join(',') === bookUnits);
-  assert('基线词条四字段都不为空（英文/词性/中文/音标）',
-    WL.words.every(function (w) { return w.en && w.pos && w.zh && w.ipa; }));
-  assert('基线写明版本、版次、来源与复核状态',
-    /2024/.test(WL.meta.edition) && WL.meta.sources.length >= 3 &&
-    !!WL.meta.checkedAt && !!WL.meta.status);
+  assert('基线词条七字段都不为空（英文/词性/中文/音标/要求/页码/单元）',
+    WL.words.every(function (w) { return w.en && w.pos && w.zh && w.ipa && w.req && w.page && w.unit; }));
+  assert('黑体 126 条、蓝体 46 条，与官方词表一致',
+    WL.words.filter(function (w) { return w.req === 'write'; }).length === 126 &&
+    WL.words.filter(function (w) { return w.req === 'read'; }).length === 46);
+  assert('基线写明版本、版次、书号、来源与复核状态',
+    /2025/.test(WL.meta.printing) && /^978-/.test(WL.meta.isbn) &&
+    /smartedu/.test(WL.meta.sourceUrl) && !!WL.meta.checkedAt && !!WL.meta.status);
+  assert('每条页码落在所属单元的页范围内',
+    (function () {
+      const RANGE = { U1: [1, 5], U2: [6, 10], U3: [11, 20], U4: [21, 25], U5: [26, 30],
+        U6: [31, 40], U7: [41, 45], U8: [46, 50], U9: [51, 55], U10: [56, 74] };
+      return WL.words.every(function (w) {
+        const r = RANGE[w.unit];
+        return r && w.page >= r[0] && w.page <= r[1];
+      });
+    })());
   const lack = WL.missingFrom(SHT.BOOKS.current());
   assert('实际词表覆盖基线，缺失只允许出现在 knownGaps',
     lack.slice().sort().join(',') === WL.knownGaps.slice().sort().join(','),
