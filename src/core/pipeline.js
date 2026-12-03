@@ -38,7 +38,6 @@
       role: role,
       system: r.system(),
       user: r.user(ctx),
-      seen: ctx.seen || [],
       temperature: 0.6,
       maxTokens: role === 'generate' ? 1200 : 1600
     });
@@ -176,13 +175,34 @@
             message: gen.error ? gen.error.message : '没出题' });
           continue;
         }
-        const q = snapshot(gen.json, plan, no);
+        let q = snapshot(gen.json, plan, no);
         if (!q.prompt || q.options.length < 4) {
           q.passed = false;
           q.feedback = '题目字段不全';
           q.issueType = 'generate';
           questions.push(q);
           continue;
+        }
+
+        // 提示词要求不许重复，但模型可能没照做：命中指纹就用同一方案重出一次，仍重复则判不通过
+        if (isRepeat(q, seen)) {
+          onEvent({ role: 'generate', text: '第 ' + roundNo + ' 轮 · 第 ' + no + ' 题：与已出的题重复，重出一次', round: roundNo, no: no });
+          const retry = await call('generate', {
+            unit: unit, bookName: bookName, plan: plan,
+            feedback: ['上一版与已出过的题完全重复（题干、选项、答案都一样），必须换题面、换情境或换干扰项，考点不许改'],
+            seen: seen.map(seenLine)
+          });
+          if (retry.ok) {
+            const cand = snapshot(retry.json, plan, no);
+            if (cand.prompt && cand.options.length >= 4) q = cand;
+          }
+          if (isRepeat(q, seen)) {
+            q.passed = false;
+            q.feedback = '与已出过的题重复，重出一次后仍然重复';
+            q.issueType = 'generate';
+            questions.push(q);
+            continue;
+          }
         }
 
         onEvent({ role: 'verify', text: '第 ' + roundNo + ' 轮 · 第 ' + no + ' 题：正在打分', round: roundNo, no: no });

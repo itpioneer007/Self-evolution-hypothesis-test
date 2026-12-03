@@ -121,12 +121,14 @@ async function main() {
       ] } };
     }
     if (o.role === 'generate') {
+      const km = /- 考点：([^\n]+)/.exec(o.user);
+      const kp = km ? km[1] : '未知考点';
       const second = /第2轮考点/.test(o.user);
       return { ok: true, json: {
-        prompt: second ? '第二轮：选出「教室」的英文。' : '第一轮：选出「教室」的英文。',
+        prompt: (second ? '第二轮：' : '第一轮：') + kp + '，选出正确的一项。',
         options: ['classroom', 'playground', 'library', 'blackboard'],
         answer: 'classroom',
-        analysis: second ? '修订后：classroom 是教室。' : 'classroom 是教室。',
+        analysis: (second ? '修订后：' : '') + kp + ' 的用法。',
         optionNotes: ['classroom 是教室。', 'playground 是操场。', 'library 是图书馆。', 'blackboard 是黑板。']
       } };
     }
@@ -312,6 +314,76 @@ async function main() {
     assert('方案问题：第二轮通过', r3.rounds.length === 2 && r3.rounds[1].passed === true);
   } catch (e) {
     assert('方案问题回溯流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalCall;
+  }
+
+  console.log('--- 查重兜底：模型照抄已出的题，代码要拦一次 ---');
+  const dupBrief = {
+    kpA: { kp: 'A 词义', ability: 'vocab', level: '认', angle: '中英匹配' },
+    kpB: { kp: 'B 词义', ability: 'vocab', level: '认', angle: '中英匹配' }
+  };
+  function dupGen(kp, redo) {
+    return { prompt: kp + (redo ? '（重出）' : '（初版）') + '：选出「' + kp + '」的英文。',
+      options: [kp + '1', kp + '2', kp + '3', kp + '4'], answer: kp + '1',
+      analysis: kp + ' 是答案。', optionNotes: ['对', '错', '错', '错'] };
+  }
+
+  let retriedOnce = 0;
+  SHT.llm.call = async function (o) {
+    if (o.role === 'plan') return { ok: true, json: { plans: [dupBrief.kpA, dupBrief.kpB] } };
+    if (o.role === 'generate') {
+      const isB = /考点：B 词义/.test(o.user);
+      const asked = /完全重复/.test(o.user);
+      if (isB && !asked) return { ok: true, json: dupGen('A', false) };
+      if (isB && asked) retriedOnce += 1;
+      return { ok: true, json: dupGen(isB ? 'B' : 'A', isB) };
+    }
+    if (o.role === 'verify') {
+      return { ok: true, json: { passed: true, total_score: 92, issue_type: '',
+        feedback_to_executor: '', feedback_to_thinker: '', scores_detail: {} } };
+    }
+    return { ok: false, error: { message: '未知角色' } };
+  };
+  try {
+    const r4 = await SHT.pipeline.runRound({ unit: u, bookName: '测试教材', count: 2, onEvent: function () {} });
+    assert('照抄命中：带「完全重复」重出一次', retriedOnce === 1, '重出 ' + retriedOnce + ' 次');
+    assert('照抄命中后重出成功：当轮直接通过', r4.rounds.length === 1 && r4.rounds[0].passed === true,
+      r4.rounds.map(function (x) { return x.no + ':' + x.passed; }).join(' / '));
+    assert('重出后的题目与已出的题不再重复',
+      r4.rounds[0].questions[0].prompt !== r4.rounds[0].questions[1].prompt &&
+      r4.rounds[0].questions[1].prompt.indexOf('B（重出）') >= 0);
+  } catch (e) {
+    assert('查重重出流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalCall;
+  }
+
+  let stuckDup = 0;
+  SHT.llm.call = async function (o) {
+    if (o.role === 'plan') return { ok: true, json: { plans: [dupBrief.kpA, dupBrief.kpB] } };
+    if (o.role === 'generate') {
+      if (/考点：B 词义/.test(o.user)) stuckDup += 1;
+      return { ok: true, json: dupGen('A', false) };
+    }
+    if (o.role === 'verify') {
+      return { ok: true, json: { passed: true, total_score: 92, issue_type: '',
+        feedback_to_executor: '', feedback_to_thinker: '', scores_detail: {} } };
+    }
+    return { ok: false, error: { message: '未知角色' } };
+  };
+  try {
+    const r5 = await SHT.pipeline.runRound({ unit: u, bookName: '测试教材', count: 2, onEvent: function () {} });
+    const last = r5.rounds[r5.rounds.length - 1];
+    assert('重出仍重复：判不通过，不放进结果当合格题',
+      last.questions[1].passed === false && /重复/.test(last.questions[1].feedback),
+      String(last.questions[1].feedback));
+    assert('重出仍重复：不会无限重试，跑满 4 轮就停',
+      r5.rounds.length === 4, String(r5.rounds.length));
+    assert('重出仍重复：每题重出的次数有限（4 轮内不刷调用）',
+      stuckDup <= 8, 'B 位生成 ' + stuckDup + ' 次');
+  } catch (e) {
+    assert('重出仍重复流程不抛异常', false, e && e.stack ? e.stack : String(e));
   } finally {
     SHT.llm.call = originalCall;
   }
