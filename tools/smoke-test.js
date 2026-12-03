@@ -13,7 +13,7 @@ function assert(name, ok, extra) {
   else { console.log('FAIL ' + name + (extra ? '  → ' + extra : '')); failed += 1; }
 }
 
-['src/data/books.js', 'src/data/textbook.js', 'src/data/curriculum.js',
+['src/data/books.js', 'src/data/textbook.js', 'src/data/curriculum.js', 'src/data/wordlist-g4a.js',
  'src/core/llm.js', 'src/core/agents.js', 'src/core/pipeline.js'].forEach(function (f) {
   require('../' + f);
 });
@@ -30,6 +30,22 @@ async function main() {
   assert('三个角色各自有独立的提示词',
     SHT.ROLES.plan.system() !== SHT.ROLES.generate.system() &&
     SHT.ROLES.generate.system() !== SHT.ROLES.verify.system());
+
+  console.log('--- 词表基线 ---');
+  const WL = SHT.WORDLIST;
+  const bookUnits = SHT.BOOKS.current().units.map(function (x) { return x.id; }).join(',');
+  assert('基线 111 词、十个单元，与教材单元一一对应',
+    WL.words.length === 111 && WL.units.length === 10 &&
+    WL.units.map(function (x) { return x.id; }).join(',') === bookUnits);
+  assert('基线词条四字段都不为空（英文/词性/中文/音标）',
+    WL.words.every(function (w) { return w.en && w.pos && w.zh && w.ipa; }));
+  assert('基线写明版本、版次、来源与复核状态',
+    /2024/.test(WL.meta.edition) && WL.meta.sources.length >= 3 &&
+    !!WL.meta.checkedAt && !!WL.meta.status);
+  const lack = WL.missingFrom(SHT.BOOKS.current());
+  assert('实际词表覆盖基线，缺失只允许出现在 knownGaps',
+    lack.slice().sort().join(',') === WL.knownGaps.slice().sort().join(','),
+    '实际缺失 ' + (lack.join(',') || '无') + ' / 记录 ' + (WL.knownGaps.join(',') || '无'));
 
   console.log('--- 角色边界与提示词硬约束 ---');
   const sysPlan = SHT.ROLES.plan.system();
