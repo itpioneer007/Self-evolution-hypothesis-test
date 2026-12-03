@@ -647,6 +647,7 @@ async function main() {
   });
   const draftScores = [84, 80, 78, 76];
   const genFeedbacks = [];
+  const eliteEvents = [];
   let draftIdx = 0;
   const originalElite = SHT.llm.call;
   SHT.llm.call = async function (opts) {
@@ -669,27 +670,162 @@ async function main() {
       } } };
   };
   try {
-    assert('回退阈值写死为连续两轮、分差五分',
-      SHT.pipeline.STALE_LIMIT === 2 && SHT.pipeline.REGRESS_DELTA === 5);
-    const r7 = await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1, onEvent: function () {} });
+    assert('回退阈值是连续两轮、分差四分',
+      SHT.pipeline.STALE_LIMIT === 2 && SHT.pipeline.REGRESS_DELTA === 4);
+    const r7 = await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1,
+      onEvent: function (e) { eliteEvents.push(e); } });
+    const softRounds = eliteEvents.filter(function (e) {
+      return e.role === 'generate' && /退回历史最佳版重写/.test(e.text);
+    }).map(function (e) { return e.round; });
+    const softText = genFeedbacks.filter(function (t) { return /退回上一版重写/.test(t); })[0] || '';
     assert('四轮都跑满，没有提前判通过', r7.rounds.length === 4, String(r7.rounds.length));
     assert('分数走势是 84 → 80 → 78 → 76',
       r7.rounds.map(function (r) { return r.score; }).join(',') === '84,80,78,76',
       r7.rounds.map(function (r) { return r.score; }).join(','));
-    assert('只差 4 分的那一轮不回退（当波动处理）',
-      !/连续 2 轮重出都没超过/.test(genFeedbacks[2]));
-    assert('连续两轮没变好且差 6 分，才退回历史最佳版',
-      /连续 2 轮重出都没超过/.test(genFeedbacks[3]), genFeedbacks[3]);
+    assert('只差 4 分的第一轮波动不回退（轮次还没攒够）',
+      softRounds.indexOf(2) < 0, JSON.stringify(softRounds));
+    assert('连续两轮没变好且差 6 分，第 3 轮就退回历史最佳版',
+      softRounds.indexOf(3) >= 0, JSON.stringify(softRounds));
+    assert('回退后计数清零，第 4 轮不会连着退',
+      softRounds.indexOf(4) < 0, JSON.stringify(softRounds));
     assert('退回的是历史最高分那版题面',
-      genFeedbacks[3].indexOf('A版题干') >= 0 && /84 分/.test(genFeedbacks[3]));
+      softText.indexOf('A版题干') >= 0 && /84 分/.test(softText), softText);
     assert('回退说明带着上一版做得好的原因',
-      /上一版做得好的地方/.test(genFeedbacks[3]) && /全在已学范围内/.test(genFeedbacks[3]));
+      /上一版做得好的地方/.test(softText) && /全在已学范围内/.test(softText));
     assert('回退说明带着最近这版的问题',
-      /最近这版的问题/.test(genFeedbacks[3]) && /B 项也成立/.test(genFeedbacks[3]));
+      /最近这版的问题/.test(softText) && /B 项也成立/.test(softText));
   } catch (e) {
     assert('精英保留流程不抛异常', false, e && e.stack ? e.stack : String(e));
   } finally {
     SHT.llm.call = originalElite;
+  }
+
+  console.log('--- 硬性项：一票否决判 0 当场回退，不等轮次也不看分差 ---');
+  const hardFb = [];
+  const hardEvents = [];
+  let hardIdx = 0;
+  const originalHard = SHT.llm.call;
+  SHT.llm.call = async function (opts) {
+    if (opts.role === 'plan') {
+      return { ok: true, json: { plans: [{ kp: 'x', ability: 'vocab', level: '认', angle: '中英匹配' }] } };
+    }
+    if (opts.role === 'generate') {
+      hardFb.push(String(opts.user || ''));
+      const tag = hardIdx === 0 ? 'M版题干' : 'N版题干';
+      hardIdx += 1;
+      return { ok: true, json: { prompt: tag + '：选出「教室」的英文。',
+        options: ['classroom', 'desk', 'canteen', 'office'], answer: 'classroom',
+        analysis: 'classroom 是教室。', optionNotes: [] } };
+    }
+    return { ok: true, json: {
+      passed: false, total_score: 84, issue_type: 'generate',
+      feedback_to_thinker: '方案没问题', feedback_to_executor: '答案不唯一，换掉',
+      scores_detail: {
+        answer_uniqueness: { score: hardIdx >= 2 ? 0 : 8, reason: '答案唯一' },
+        vocab_scope: { score: 15, reason: '全在已学范围内' }
+      } } };
+  };
+  try {
+    const rHard = await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1,
+      onEvent: function (e) { hardEvents.push(e); } });
+    const hardRounds = hardEvents.filter(function (e) {
+      return e.role === 'generate' && /退回历史最佳版重写/.test(e.text);
+    }).map(function (e) { return e.round; });
+    const hardText = hardFb.filter(function (t) { return /触发硬性检查项/.test(t); })[0] || '';
+    assert('两轮分数相同（分差 0）也照样回退',
+      rHard.rounds.map(function (r) { return r.score; }).slice(0, 2).join(',') === '84,84');
+    assert('硬性项不等连续轮次，第 2 轮当场回退',
+      hardRounds.indexOf(2) >= 0, JSON.stringify(hardRounds));
+    assert('硬性回退带上一版题面',
+      hardText.indexOf('M版题干') >= 0 && /84 分/.test(hardText), hardText);
+    assert('硬性回退不带「连续 N 轮」的软性说法',
+      !/连续 2 轮重出都没超过/.test(hardText), hardText);
+    assert('硬性回退同样带上一版做得好的原因',
+      /答案唯一/.test(hardText) && /全在已学范围内/.test(hardText));
+  } catch (e) {
+    assert('硬性项回退流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalHard;
+  }
+
+  console.log('--- 抗噪：小幅高分不刷新历史最佳，避免运气分被一点点推上去 ---');
+  const noiseFb = [];
+  const noiseEvents = [];
+  let noiseIdx = 0;
+  const noiseScores = [82, 84, 77, 77];
+  const originalNoise = SHT.llm.call;
+  SHT.llm.call = async function (opts) {
+    if (opts.role === 'plan') {
+      return { ok: true, json: { plans: [{ kp: 'x', ability: 'vocab', level: '认', angle: '中英匹配' }] } };
+    }
+    if (opts.role === 'generate') {
+      noiseFb.push(String(opts.user || ''));
+      const tag = String.fromCharCode(80 + Math.min(noiseIdx, 3));
+      noiseIdx += 1;
+      return { ok: true, json: { prompt: tag + '版题干：选出「教室」的英文。',
+        options: ['classroom', 'desk', 'canteen', 'office'], answer: 'classroom',
+        analysis: 'classroom 是教室。', optionNotes: [] } };
+    }
+    const s = noiseScores[Math.max(0, Math.min(3, noiseIdx - 1))];
+    return { ok: true, json: {
+      passed: false, total_score: s, issue_type: 'generate',
+      feedback_to_thinker: '方案没问题', feedback_to_executor: 'B 项也成立，请换掉',
+      scores_detail: {
+        vocab_scope: { score: 15, reason: '全在已学范围内' },
+        grammar_match: { score: 12, reason: '搭配正确' }
+      } } };
+  };
+  try {
+    await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1,
+      onEvent: function (e) { noiseEvents.push(e); } });
+    const noiseRounds = noiseEvents.filter(function (e) {
+      return e.role === 'generate' && /退回历史最佳版重写/.test(e.text);
+    }).map(function (e) { return e.round; });
+    const noiseText = noiseFb.filter(function (t) { return /退回上一版重写/.test(t); })[0] || '';
+    assert('高 2 分的那一轮不算突破',
+      noiseRounds.indexOf(2) < 0, JSON.stringify(noiseRounds));
+    assert('回退参照的是 82 分实测版，不是 84 分的运气分',
+      /82 分/.test(noiseText) && noiseText.indexOf('84 分') < 0, noiseText);
+    assert('回退带的是 P 版（首轮）题面',
+      noiseText.indexOf('P版题干') >= 0, noiseText);
+  } catch (e) {
+    assert('抗噪流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalNoise;
+  }
+
+  console.log('--- 首轮就硬伤：没有历史最佳可退时，不当场回退 ---');
+  const noBestFb = [];
+  const noBestEvents = [];
+  const originalNoBest = SHT.llm.call;
+  SHT.llm.call = async function (opts) {
+    if (opts.role === 'plan') {
+      return { ok: true, json: { plans: [{ kp: 'x', ability: 'vocab', level: '认', angle: '中英匹配' }] } };
+    }
+    if (opts.role === 'generate') {
+      noBestFb.push(String(opts.user || ''));
+      return { ok: true, json: { prompt: 'Z版题干：选出「教室」的英文。',
+        options: ['classroom', 'desk', 'canteen', 'office'], answer: 'classroom',
+        analysis: 'classroom 是教室。', optionNotes: [] } };
+    }
+    return { ok: true, json: {
+      passed: false, total_score: 80, issue_type: 'generate',
+      feedback_to_thinker: '方案没问题', feedback_to_executor: '答案不唯一，换掉',
+      scores_detail: { answer_uniqueness: { score: 0, reason: '答案不唯一' } } } };
+  };
+  try {
+    await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1,
+      onEvent: function (e) { noBestEvents.push(e); } });
+    assert('首轮硬伤只带普通退因，不带回退说明',
+      noBestFb[1].indexOf('答案不唯一') >= 0 && !/退回上一版重写/.test(noBestFb[1]), noBestFb[1]);
+    assert('没有历史最佳时四轮都不回退',
+      noBestEvents.filter(function (e) {
+        return e.role === 'generate' && /退回历史最佳版重写/.test(e.text);
+      }).length === 0);
+  } catch (e) {
+    assert('首轮硬伤流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalNoBest;
   }
 
 }

@@ -13,7 +13,7 @@
   const PASS_LINE = 85;
   /* 变差不当场回退：分数本身有波动，连着几轮都没超过最好那版才退。 */
   const STALE_LIMIT = 2;
-  const REGRESS_DELTA = 5;
+  const REGRESS_DELTA = 4;
 
   /* 查重指纹：题干+选项+答案 归一化后拼串，只拦「整套照搬」，不碰正常同考点不同题。 */
   function normalize(s) {
@@ -132,9 +132,12 @@
     }).slice(0, 4);
   }
 
-  function revertFeedback(best, q, staleRounds) {
+  function revertFeedback(best, q, reason) {
+    const headline = typeof reason === 'number'
+      ? '连续 ' + reason + ' 轮重出都没超过上一版（' + best.score + ' 分），现在退回上一版重写，不要另起炉灶。'
+      : reason + '，退回上一版（' + best.score + ' 分）重写，不要另起炉灶。';
     const lines = [
-      '连续 ' + staleRounds + ' 轮重出都没超过上一版（' + best.score + ' 分），现在退回上一版重写，不要另起炉灶。',
+      headline,
       '上一版题干：' + (best.q.prompt || ''),
       '上一版选项：' + (best.q.options || []).join(' / '),
       '上一版答案：' + (best.q.answer || ''),
@@ -165,10 +168,12 @@
       : Number(v && v.total_score);
     if (!isFinite(score)) score = 0;
     score = Math.max(0, Math.min(100, score));
-    if (vetoed(complete ? detail : raw) && score >= PASS_LINE) score = PASS_LINE - 1;
+    const hardFail = vetoed(complete ? detail : raw);
+    if (hardFail && score >= PASS_LINE) score = PASS_LINE - 1;
     return {
       detail: complete ? detail : ((v && v.scores_detail) || null),
       score: Math.round(score),
+      hardFail: hardFail,
       passed: score >= PASS_LINE
     };
   }
@@ -194,6 +199,35 @@
     const seen = [];             // 查重记录：只收已达标（passed）的题，未达标的不记
     const bestOf = [];           // 每个题位的历史最佳：题面 + 分数 + 高分原因
     const staleOf = [];          // 每个题位连续几轮没超过历史最佳
+
+    /* 硬性项不谈分差，有历史最佳就当场退回；软性项要连续多轮没突破才退。
+       历史最佳也要够显著才刷新，否则打分波动会把运气分一点点推成「最佳」。 */
+    function eliteFeedback(i, q, no, roundNo) {
+      const b = bestOf[i];
+      if (q.hardFail === true && b) {
+        staleOf[i] = 0;
+        onEvent({ role: 'generate', text: '第 ' + roundNo + ' 轮 · 第 ' + no +
+          ' 题：触发硬性检查项，直接退回历史最佳版重写', round: roundNo, no: no });
+        return revertFeedback(b, q, '这一版触发硬性检查项（答案唯一性或中英对等被判 0 分）');
+      }
+      if (typeof q.score === 'number' && q.hardFail !== true &&
+          (!b || q.score - b.score >= REGRESS_DELTA)) {
+        bestOf[i] = { q: cloneQuestion(q), score: q.score, reasons: goodReasons(q) };
+        staleOf[i] = 0;
+        return q.feedbackToExecutor || '';
+      }
+      if (typeof q.score === 'number') {
+        staleOf[i] = (staleOf[i] || 0) + 1;
+        if (staleOf[i] >= STALE_LIMIT && b && b.score - q.score >= REGRESS_DELTA) {
+          const text = revertFeedback(b, q, staleOf[i]);
+          staleOf[i] = 0;
+          onEvent({ role: 'generate', text: '第 ' + roundNo + ' 轮 · 第 ' + no +
+            ' 题：连续多轮没变好，退回历史最佳版重写', round: roundNo, no: no });
+          return text;
+        }
+      }
+      return q.feedbackToExecutor || '';
+    }
 
     for (let roundNo = 1; roundNo <= MAX_ROUNDS; roundNo += 1) {
       const reuse = !!plans;
@@ -258,8 +292,10 @@
         let q = snapshot(gen.json, plan, no);
         if (!q.prompt || q.options.length < 4) {
           q.passed = false;
+          q.hardFail = true;
           q.feedback = '题目字段不全';
           q.issueType = 'generate';
+          genFeedback[i] = eliteFeedback(i, q, no, roundNo);
           questions.push(q);
           continue;
         }
@@ -278,8 +314,10 @@
           }
           if (isRepeat(q, seen)) {
             q.passed = false;
+            q.hardFail = true;
             q.feedback = '与已出过的题重复，重出一次后仍然重复';
             q.issueType = 'generate';
+            genFeedback[i] = eliteFeedback(i, q, no, roundNo);
             questions.push(q);
             continue;
           }
@@ -292,6 +330,7 @@
         });
         if (!ver.ok) {
           q.passed = null;
+          q.hardFail = true;
           q.feedback = '没收到打分';
           q.issueType = 'plan';
           errors.push({ round: roundNo, no: no, role: 'verify',
@@ -302,6 +341,7 @@
           const pass = review.passed;
           q.score = review.score;
           q.passed = pass;
+          q.hardFail = review.hardFail;
           q.scoresDetail = review.detail;
           /* 通过的题不保留退因：反馈只对没通过的题有意义，留着会让通过卡上挂一条改题意见。 */
           q.feedback = pass ? '' : String(v.feedback_to_thinker || '');
@@ -316,25 +356,7 @@
         } else {
           if (q.feedback) feedbacks.push(q.feedback);
           roundFeedbacks.push(q.feedback || q.feedbackToExecutor || '');
-          /* 精英保留：变差一轮不动，连着几轮都没超过最好那版才退回，并带上好坏两面的原因。 */
-          const b = bestOf[i];
-          if (typeof q.score === 'number' && (!b || q.score > b.score)) {
-            bestOf[i] = { q: cloneQuestion(q), score: q.score, reasons: goodReasons(q) };
-            staleOf[i] = 0;
-            genFeedback[i] = q.feedbackToExecutor || '';
-          } else if (typeof q.score === 'number') {
-            staleOf[i] = (staleOf[i] || 0) + 1;
-            if (staleOf[i] >= STALE_LIMIT && b.score - q.score >= REGRESS_DELTA) {
-              genFeedback[i] = revertFeedback(b, q, staleOf[i]);
-              staleOf[i] = 0;
-              onEvent({ role: 'generate', text: '第 ' + roundNo + ' 轮 · 第 ' + no +
-                ' 题：连续多轮没变好，退回历史最佳版重写', round: roundNo, no: no });
-            } else {
-              genFeedback[i] = q.feedbackToExecutor || '';
-            }
-          } else {
-            genFeedback[i] = q.feedbackToExecutor || '';
-          }
+          genFeedback[i] = eliteFeedback(i, q, no, roundNo);
         }
         questions.push(q);
         onEvent({ role: 'verify', text: '第 ' + roundNo + ' 轮 · 第 ' + no + ' 题：' +
@@ -367,6 +389,9 @@
       });
       if (hasPlanIssue) {
         plans = null;
+        /* 方案换了，题位对应的考点也换了，旧方案的题面不能再拿来当回退样板。 */
+        bestOf.length = 0;
+        staleOf.length = 0;
         planFeedback = feedbacks.length ? feedbacks.slice(0, 6) :
           ['上一轮题目质量不足，请写清目标词汇、情境和切入点后重做方案'];
       } else {
