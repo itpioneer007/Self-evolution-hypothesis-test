@@ -25,7 +25,7 @@
   };
 
   // textbook.js 里以合成词收录、导致义项缺失的词条，修好后把这里清空
-  const KNOWN_GAPS = ['U1:music', 'U1:room', 'U1:art'];
+  const KNOWN_GAPS = [];
 
   const UNITS = [
     { id: 'U1', words: [
