@@ -509,6 +509,100 @@ async function main() {
     SHT.llm.call = originalCall;
   }
 
+  console.log('--- 打分复核：一票否决与满分裁剪 ---');
+  const fullDetail = function (over) {
+    return Object.assign({
+      vocab_scope: { score: 15, reason: '范围正确' },
+      grammar_match: { score: 12, reason: '语法正确' },
+      interest_context: { score: 8, reason: '情境自然' },
+      distractor_quality: { score: 12, reason: '干扰合理' },
+      answer_uniqueness: { score: 10, reason: '答案唯一' },
+      no_ambiguity: { score: 8, reason: '表达清晰' },
+      cognitive_load: { score: 8, reason: '负荷适中' },
+      format_compliance: { score: 7, reason: '格式合规' },
+      prompt_answer_alignment: { score: 10, reason: '中英对等' },
+      intent_consistency: { score: 10, reason: '忠实方案' }
+    }, over || {});
+  };
+  async function scoreCase(name, verifyJson, check) {
+    const orig = SHT.llm.call;
+    SHT.llm.call = async function (opts) {
+      if (opts.role === 'plan') {
+        return { ok: true, json: { plans: [{ kp: 'classroom 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }] } };
+      }
+      if (opts.role === 'generate') {
+        return { ok: true, json: {
+          prompt: '选出「教室」的英文。', options: ['classroom', 'desk', 'canteen', 'office'],
+          answer: 'classroom', analysis: 'classroom 是教室。',
+          optionNotes: ['对', 'desk 是书桌', 'canteen 是食堂', 'office 是办公室'] } };
+      }
+      return { ok: true, json: verifyJson };
+    };
+    try {
+      const r = await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1, onEvent: function () {} });
+      check(r.rounds[0].questions[0]);
+    } catch (e) {
+      assert(name + ' 不抛异常', false, e && e.stack ? e.stack : String(e));
+    } finally {
+      SHT.llm.call = orig;
+    }
+  }
+  await scoreCase('答案唯一性判 0，即使自报 95 分也压到及格线下',
+    { passed: true, total_score: 95, issue_type: 'generate',
+      feedback_to_thinker: '', feedback_to_executor: 'B 项也成立',
+      scores_detail: fullDetail({ answer_uniqueness: { score: 0, reason: '两项成立' } }) },
+    function (q) {
+      assert('答案唯一性判 0 时总分被压到 84', q.score === 84, String(q.score));
+      assert('答案唯一性判 0 时通过标记被推翻', q.passed === false, String(q.passed));
+    });
+  await scoreCase('中英不对等判 0 同样触发一票否决',
+    { passed: true, total_score: 95, issue_type: 'generate',
+      feedback_to_thinker: '', feedback_to_executor: '题干多了地点',
+      scores_detail: fullDetail({ prompt_answer_alignment: { score: 0, reason: '多了地点' } }) },
+    function (q) {
+      assert('中英不对等判 0 时总分被压到 84', q.score === 84, String(q.score));
+      assert('中英不对等判 0 时通过标记被推翻', q.passed === false, String(q.passed));
+    });
+  await scoreCase('单项超满分被裁剪，总分按裁剪后重算',
+    { passed: true, total_score: 100, issue_type: 'generate',
+      feedback_to_thinker: '', feedback_to_executor: '',
+      scores_detail: fullDetail({
+        grammar_match: { score: 15, reason: '语法正确' },
+        interest_context: { score: 0, reason: '情境偏干' },
+        vocab_scope: { score: 10, reason: '一词超纲' }
+      }) },
+    function (q) {
+      assert('语法项从 15 裁到上限 12', q.scoresDetail.grammar_match.score === 12,
+        String(q.scoresDetail.grammar_match.score));
+      assert('总分按裁剪后的明细重算为 87', q.score === 87, String(q.score));
+    });
+  await scoreCase('明细加起来不到及格线，自报高分不算数',
+    { passed: true, total_score: 98, issue_type: 'generate',
+      feedback_to_thinker: '', feedback_to_executor: '',
+      scores_detail: fullDetail({
+        vocab_scope: { score: 5, reason: '多处超纲' },
+        grammar_match: { score: 2, reason: '语法错误' }
+      }) },
+    function (q) {
+      assert('明细合计 80 分，自报 98 分不作数', q.score === 80, String(q.score));
+      assert('明细不到及格线时不能通过', q.passed === false, String(q.passed));
+    });
+  await scoreCase('明细齐全且够格，模型写错通过标记也按代码判定',
+    { passed: false, total_score: 100, issue_type: 'generate',
+      feedback_to_thinker: '', feedback_to_executor: '',
+      scores_detail: fullDetail() },
+    function (q) {
+      assert('明细满分时按代码判定通过', q.score === 100 && q.passed === true,
+        JSON.stringify([q.score, q.passed]));
+    });
+  await scoreCase('没给评分明细时沿用自报分，不把题目判死',
+    { passed: true, total_score: 93, issue_type: 'generate',
+      feedback_to_thinker: '', feedback_to_executor: '', scores_detail: {} },
+    function (q) {
+      assert('明细缺失时沿用自报 93 分', q.score === 93 && q.passed === true,
+        JSON.stringify([q.score, q.passed]));
+    });
+
   console.log('--- 通过的题不挂退因 ---');
   const originalCall4 = SHT.llm.call;
   SHT.llm.call = async function (opts) {

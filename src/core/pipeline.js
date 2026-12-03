@@ -105,6 +105,42 @@
     return Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
   }
 
+  /* 打分角色报的分只当输入，不当结论：单项不许超上限，两项一票否决直接压到及格线下。
+     明细齐全时按明细重算总分，避免模型算错、或明细与总分对不上。 */
+  const SCORE_CAPS = {
+    vocab_scope: 15, grammar_match: 12, interest_context: 8, distractor_quality: 12,
+    answer_uniqueness: 10, no_ambiguity: 8, cognitive_load: 8, format_compliance: 7,
+    prompt_answer_alignment: 10, intent_consistency: 10
+  };
+  const VETO_KEYS = ['answer_uniqueness', 'prompt_answer_alignment'];
+
+  function reviewScore(v) {
+    const raw = (v && v.scores_detail && typeof v.scores_detail === 'object') ? v.scores_detail : {};
+    const keys = Object.keys(SCORE_CAPS);
+    const complete = keys.every(function (k) { return raw[k] && isFinite(Number(raw[k].score)); });
+    const detail = {};
+    keys.forEach(function (k) {
+      const entry = raw[k] || {};
+      const n = Number(entry.score);
+      const score = isFinite(n) ? Math.max(0, Math.min(SCORE_CAPS[k], n)) : 0;
+      detail[k] = Object.assign({}, entry, { score: score });
+    });
+    const vetoed = function (d) {
+      return VETO_KEYS.some(function (k) { return d[k] && Number(d[k].score) === 0; });
+    };
+    let score = complete
+      ? keys.reduce(function (sum, k) { return sum + detail[k].score; }, 0)
+      : Number(v && v.total_score);
+    if (!isFinite(score)) score = 0;
+    score = Math.max(0, Math.min(100, score));
+    if (vetoed(complete ? detail : raw) && score >= PASS_LINE) score = PASS_LINE - 1;
+    return {
+      detail: complete ? detail : ((v && v.scores_detail) || null),
+      score: Math.round(score),
+      passed: score >= PASS_LINE
+    };
+  }
+
   /**
    * 跑完整的多轮出题。
    * @param {object} o { unit, bookName, count, onEvent }
@@ -228,11 +264,11 @@
             type: failType(ver), message: failText(ver, '没给分数') });
         } else {
           const v = ver.json || {};
-          const score = Number(v.total_score);
-          const pass = v.passed === true;
-          q.score = isFinite(score) ? score : null;
+          const review = reviewScore(v);
+          const pass = review.passed;
+          q.score = review.score;
           q.passed = pass;
-          q.scoresDetail = v.scores_detail || null;
+          q.scoresDetail = review.detail;
           /* 通过的题不保留退因：反馈只对没通过的题有意义，留着会让通过卡上挂一条改题意见。 */
           q.feedback = pass ? '' : String(v.feedback_to_thinker || '');
           q.feedbackToExecutor = pass ? '' : String(v.feedback_to_executor || '');
