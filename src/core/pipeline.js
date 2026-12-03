@@ -229,13 +229,16 @@
         } else {
           const v = ver.json || {};
           const score = Number(v.total_score);
+          const pass = v.passed === true;
           q.score = isFinite(score) ? score : null;
-          q.passed = v.passed === true;
+          q.passed = pass;
           q.scoresDetail = v.scores_detail || null;
-          q.feedback = String(v.feedback_to_thinker || '');
-          q.feedbackToExecutor = String(v.feedback_to_executor || '');
+          /* 通过的题不保留退因：反馈只对没通过的题有意义，留着会让通过卡上挂一条改题意见。 */
+          q.feedback = pass ? '' : String(v.feedback_to_thinker || '');
+          q.feedbackToExecutor = pass ? '' : String(v.feedback_to_executor || '');
           const rawIssue = String(v.issue_type || '');
-          q.issueType = (rawIssue === 'plan' || rawIssue === 'generate' || rawIssue === 'both') ? rawIssue : 'plan';
+          const issue = (rawIssue === 'plan' || rawIssue === 'generate' || rawIssue === 'both') ? rawIssue : 'plan';
+          q.issueType = pass ? null : issue;
         }
         if (q.passed) {
           seen.push(q);

@@ -162,8 +162,8 @@
       (q.analysis ? '<div class="q-analysis"><b>' +
         (q.passed === false ? '错在哪里' : '这道题考的是') + '</b><p>' +
         esc(q.analysis) + '</p></div>' : '') +
-      (q.feedback ? '<div class="q-feedback"><b>给方案的建议</b><p>' + esc(q.feedback) + '</p></div>' : '') +
-      (q.feedbackToExecutor ? '<div class="q-exec"><b>给执行的修改意见</b><p>' +
+      (q.passed === false && q.feedback ? '<div class="q-feedback"><b>给方案的建议</b><p>' + esc(q.feedback) + '</p></div>' : '') +
+      (q.passed === false && q.feedbackToExecutor ? '<div class="q-exec"><b>给执行的修改意见</b><p>' +
         esc(q.feedbackToExecutor) + '</p></div>' : '') +
       scoresHtml(q) +
       '</article>';
@@ -173,10 +173,10 @@
     const r = state.rounds[state.selected];
     if (!r) return '<section class="detail"><p class="muted">没有可展示的题目。</p></section>';
     const planTips = (r.questions || []).filter(function (q) {
-      return q.issueType !== 'generate' && q.feedback;
+      return q.passed === false && q.issueType !== 'generate' && q.feedback;
     }).map(function (q) { return { no: q.no, text: q.feedback }; });
     const execTips = (r.questions || []).filter(function (q) {
-      return q.feedbackToExecutor;
+      return q.passed === false && q.feedbackToExecutor;
     }).map(function (q) { return { no: q.no, text: q.feedbackToExecutor }; });
     const tipList = function (title, items, cls) {
       if (!items.length) return '';

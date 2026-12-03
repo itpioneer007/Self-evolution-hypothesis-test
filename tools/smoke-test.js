@@ -98,6 +98,45 @@ async function main() {
     /前序单元已学/.test(genPrior) && genPrior.indexOf(priorSample) >= 0);
   assert('反馈提示词把前序词算进已学词汇',
     /已学词汇·前序单元/.test(verPrior) && verPrior.indexOf(priorSample) >= 0);
+
+  const fwLower = function (list) {
+    return list.map(function (x) { return String(x).toLowerCase(); });
+  };
+  const allFw = fwLower(SHT.BOOKS.current().meta.allowedFunctionWords);
+  const u2Fw = fwLower(unitTwo.allowedFunctionWords);
+  const lateWords = ['tiger', 'panda', 'animal', 'job', 'whose'];
+  assert('功能词表里后面单元才教的词，U2 不算已学',
+    lateWords.every(function (k) { return u2Fw.indexOf(k) < 0; }),
+    '仍混在 U2：' + lateWords.filter(function (k) { return u2Fw.indexOf(k) >= 0; }).join(','));
+  assert('本单元正式教到的功能词留在 U2 白名单里',
+    ['monkey', 'where', 'at'].every(function (k) { return u2Fw.indexOf(k) >= 0; }));
+  assert('白名单只能是整册功能词的子集，且随单元单调变宽',
+    (function () {
+      let prev = -1;
+      return SHT.BOOKS.current().units.every(function (x) {
+        const list = fwLower(SHT.setUnit(x.id).allowedFunctionWords);
+        const subset = list.every(function (k) { return allFw.indexOf(k) >= 0; });
+        const wider = list.length >= prev;
+        prev = list.length;
+        return subset && wider;
+      });
+    })(), 'U10 应为全量 ' + allFw.length + ' 个');
+  assert('最后一个单元拿到整册功能词全量',
+    SHT.setUnit('U10').allowedFunctionWords.length === allFw.length);
+
+  const genPhonics = SHT.ROLES.generate.user({
+    unit: unitTwo, bookName: '测试教材',
+    plan: { kp: 'm 的发音', ability: 'phonics', level: '认', angle: '语音辨识' }
+  });
+  const genVocab = SHT.ROLES.generate.user({
+    unit: unitTwo, bookName: '测试教材',
+    plan: { kp: 'get up 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }
+  });
+  assert('语音点不足 6 个词时，执行角色收到反选指令',
+    /反选/.test(genPhonics) && /哪一个读音与其他三个不同/.test(genPhonics));
+  assert('语音题的异类词限定在本单元或前序词表内',
+    /也必须来自本单元或前序词表/.test(genPhonics));
+  assert('非语音题不注入语音规则', genVocab.indexOf('语音题这么出') < 0);
   SHT.setUnit('U1');
 
   console.log('--- 角色边界与提示词硬约束 ---');
@@ -455,6 +494,39 @@ async function main() {
     assert('重出仍重复流程不抛异常', false, e && e.stack ? e.stack : String(e));
   } finally {
     SHT.llm.call = originalCall;
+  }
+
+  console.log('--- 通过的题不挂退因 ---');
+  const originalCall4 = SHT.llm.call;
+  SHT.llm.call = async function (opts) {
+    if (opts.role === 'plan') {
+      return { ok: true, json: { plans: [{ kp: 'classroom 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }] } };
+    }
+    if (opts.role === 'generate') {
+      return { ok: true, json: {
+        prompt: '选出「教室」的英文。', options: ['classroom', 'desk', 'canteen', 'office'],
+        answer: 'classroom', analysis: 'classroom 是教室。',
+        optionNotes: ['对', 'desk 是书桌', 'canteen 是食堂', 'office 是办公室'] } };
+    }
+    return { ok: true, json: {
+      passed: true, total_score: 93, issue_type: 'generate',
+      feedback_to_thinker: '方案可以写得更具体些',
+      feedback_to_executor: '把 B 项换掉',
+      scores_detail: { vocab_scope: { score: 15, reason: '全在范围内' } } } };
+  };
+  try {
+    const r6 = await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1, onEvent: function () {} });
+    const q6 = r6.rounds[0].questions[0];
+    assert('通过的题不带 issueType', q6.issueType === null, String(q6.issueType));
+    assert('通过的题不带退因，哪怕反馈角色写了内容',
+      q6.feedback === '' && q6.feedbackToExecutor === '',
+      JSON.stringify([q6.feedback, q6.feedbackToExecutor]));
+    assert('通过的题评分与明细照常保留',
+      q6.passed === true && q6.score === 93 && !!q6.scoresDetail.vocab_scope);
+  } catch (e) {
+    assert('通过的题不挂退因流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalCall4;
   }
 
 }
