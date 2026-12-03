@@ -35,7 +35,8 @@
     });
 
     /* 功能词表是整册一份，里面混着后面单元才正式教的实词（tiger、panda、job…）。
-       这些词学生还没学到，不算已学，从本次出题的白名单里剔掉。 */
+       这些词学生还没学到，不算已学，从本次出题的白名单里剔掉。
+       否定和缩写形式要一起算：can 属 U5，can't / cannot 同样不能出现。 */
     const laterOnly = {};
     later.forEach(function (u) {
       u.words.forEach(function (w) {
@@ -44,6 +45,12 @@
         laterOnly[key] = true;
       });
     });
+    const laterKeys = Object.keys(laterOnly).filter(function (k) { return k.length >= 3; });
+    const blocked = function (w) {
+      const key = String(w).toLowerCase().replace(/[^a-z]/g, '');
+      if (laterOnly[key]) return true;
+      return laterKeys.some(function (k) { return key.indexOf(k) === 0; });
+    };
 
     return {
       id: unit.id,
@@ -56,7 +63,7 @@
       sentencePatterns: unit.sentencePatterns.slice(),
       phonics: unit.phonics,
       allowedFunctionWords: b.meta.allowedFunctionWords.filter(function (w) {
-        return !laterOnly[String(w).toLowerCase()];
+        return !blocked(w);
       }),
       priorUnits: prior.map(function (u) {
         return { id: u.id, title: u.title, titleZh: u.titleZh };

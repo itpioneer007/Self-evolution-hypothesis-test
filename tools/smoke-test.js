@@ -110,6 +110,9 @@ async function main() {
     '仍混在 U2：' + lateWords.filter(function (k) { return u2Fw.indexOf(k) >= 0; }).join(','));
   assert('本单元正式教到的功能词留在 U2 白名单里',
     ['monkey', 'where', 'at'].every(function (k) { return u2Fw.indexOf(k) >= 0; }));
+  assert('后续单元词的否定与缩写形式也一并剔除（can 属 U5，can\'t 同样不许）',
+    ['can', "can't", 'cannot'].every(function (k) { return u2Fw.indexOf(k) < 0; }),
+    '仍混在 U2：' + u2Fw.filter(function (k) { return /^can|^has/.test(k); }).join(','));
   assert('白名单只能是整册功能词的子集，且随单元单调变宽',
     (function () {
       let prev = -1;
@@ -132,11 +135,21 @@ async function main() {
     unit: unitTwo, bookName: '测试教材',
     plan: { kp: 'get up 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }
   });
-  assert('语音点不足 6 个词时，执行角色收到反选指令',
-    /反选/.test(genPhonics) && /哪一个读音与其他三个不同/.test(genPhonics));
-  assert('语音题的异类词限定在本单元或前序词表内',
-    /也必须来自本单元或前序词表/.test(genPhonics));
-  assert('非语音题不注入语音规则', genVocab.indexOf('语音题这么出') < 0);
+  assert('语音点凑够 3 个同首字母词时，执行角色拿到具体的同类词',
+    /出反选：3 个同类选项直接取/.test(genPhonics) && /milk、monkey、mango/.test(genPhonics));
+  assert('异类词被限定首字母与同类组不同', /首字母不能是 m/.test(genPhonics));
+  assert('语音点里剩余的同首字母词不许当异类',
+    /包括没被选作同类项的那几个/.test(genPhonics));
+  assert('反馈角色的画像里单列语音板块词，不把它算超纲',
+    /语音板块词/.test(verPrior) && verPrior.indexOf('mango') >= 0);
+  assert('非语音题不注入语音规则', genVocab.indexOf('本单元语音点') < 0);
+  const u4 = SHT.setUnit('U4');
+  const genPhonics4 = SHT.ROLES.generate.user({
+    unit: u4, bookName: '测试教材',
+    plan: { kp: 'c 与 ph 的发音', ability: 'phonics', level: '认', angle: '首音辨音' }
+  });
+  assert('语音点凑不齐 3 个同首字母词时，改考词义而不是硬出反选',
+    /改考词义辨识/.test(genPhonics4) && !/出反选/.test(genPhonics4));
   SHT.setUnit('U1');
 
   console.log('--- 角色边界与提示词硬约束 ---');

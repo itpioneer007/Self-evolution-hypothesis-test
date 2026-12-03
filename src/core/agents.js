@@ -96,6 +96,33 @@
     return out;
   }
 
+  /* 语音板块的词多半不在正式词表里（milk、mango、moon、letter…），但教材要求学生会辨音，
+     对这批学生来说就是学过的词。单独列出来，别让判题把它算成超纲。 */
+  function phonicsWordsText(u) {
+    return phonicsWords(u).join("、");
+  }
+
+  /* 按首字母分组。四上的语音板块是按字母/字母组合教的，拼写比音标可靠：
+     模型判断「首音同不同」经常出错（把 moon 当异类），判断首字母不会。 */
+  function phonicsGroups(u) {
+    const map = {};
+    phonicsWords(u).forEach(function (w) {
+      const k = String(w).charAt(0).toLowerCase();
+      if (!map[k]) map[k] = [];
+      map[k].push(String(w));
+    });
+    return map;
+  }
+
+  function phonicsGroupText(u) {
+    const groups = phonicsGroups(u);
+    return Object.keys(groups)
+      .map(function (k) {
+        return k + " 开头：" + groups[k].join("、");
+      })
+      .join("；");
+  }
+
   SHT.ROLES = {
     plan: {
       id: "plan",
@@ -305,16 +332,34 @@
           lines.push("本单元语音点：" + phonicsText(u));
           if (!words.length) {
             lines.push("本单元没有语音板块，改考词义辨识：从本单元新学词里挑一个出中英匹配，不要出语音题。");
-          } else if (words.length >= 6) {
-            lines.push(
-              "语音题这么出：语音点有 " + words.length + " 个词，从里面取两组对比，问「4 个词里哪一组读音相同」。选项全部来自这 " + words.length + " 个词。",
-            );
           } else {
-            lines.push(
-              "语音题这么出：语音点只有 " + words.length + " 个词，不够出「读音相同的一组」，改出反选——3 个词取自语点同一发音规律，" +
-                "第 4 个从本单元新学词里挑一个发音不同的，问「哪一个读音与其他三个不同」。" +
-                "第 4 个词也必须来自本单元或前序词表，不许用语音点以外没学过的词凑数。",
-            );
+            lines.push("语音点按首字母分组：" + phonicsGroupText(u));
+            const groups = phonicsGroups(u);
+            const keys = Object.keys(groups).filter(function (k) { return groups[k].length >= 3; });
+            if (keys.length) {
+              const k = keys[0];
+              const others = u.words
+                .map(function (w) { return w.en; })
+                .filter(function (w) { return String(w).charAt(0).toLowerCase() !== k; });
+              lines.push(
+                "出反选：3 个同类选项直接取 " + groups[k].slice(0, 3).join("、") + "（都是 " + k + " 开头）；",
+              );
+              lines.push(
+                "第 4 个异类选项从这些本单元新学词里挑一个意思贴近的，首字母不能是 " + k + "：" +
+                  others.slice(0, 20).join("、"),
+              );
+              lines.push(
+                "问「哪一个读音与其他三个不同」。异类词不许从语音点里挑——" +
+                  words.join("、") +
+                  " 里 " +
+                  k +
+                  " 开头的词都不能当异类，包括没被选作同类项的那几个。",
+              );
+            } else {
+              lines.push(
+                "语音点里没有任何一个首字母凑够 3 个词，出不了反选，改考词义辨识：从本单元新学词里挑一个出中英匹配。",
+              );
+            }
           }
           lines.push("");
         }
@@ -344,7 +389,8 @@
           "2. 语法匹配 grammar_match（12分）：题目考查的核心用词或语法点，是否与已学内容和出题方案的要求完全一致。",
           "3. 情境趣味性 interest_context（8分）：题干是否结合画像里的兴趣与话题？语境是否自然真实，避免干巴巴的纯语法操练。",
           "4. 干扰项质量 distractor_quality（12分）：错误选项是否具备合理迷惑性？一眼假的、完全无关的词扣分；各选项说明是否说清错在哪个词、哪条规则。",
-          "    语音题如果是反选（3 个词同一发音规律、1 个词发音不同，问哪一个不同），这种设计本身不算干扰项不合格；只看 4 个词是否都在已学词汇内、那个异类词是不是真的发音不同。",
+          "    语音题如果是反选（3 个词同一首字母或同一字母组合、1 个词不同，问哪一个不同），这种设计本身不算干扰项不合格；只看两件事：4 个词是否都在已学词汇内（语音板块词也算已学），以及那个异类词的首字母是不是真的与其余三项不同。",
+          "    异类词与其余三项首字母相同（例如 milk / monkey / mango 里把 moon 当异类），说明四个词根本同音，answer_uniqueness 直接判 0。",
           "5. 答案唯一性 answer_uniqueness（10分）：把另外三个选项逐个代回题干读一遍，只要有一项也成立就判0分。let / let's / let me、a / an、is / are 这类同源形式最容易两项都对。此项0分时总分直接压到85分以下。",
           "6. 无歧义 no_ambiguity（8分）：题干表达是否清晰？有无中式英语或文化误解？",
           "7. 认知负荷 cognitive_load（8分）：句子长度、生词密度、选项数量是否超出该年级承受能力（四年级题干不超过10–12个词）。",
@@ -414,6 +460,9 @@
             ? "已学词汇·前序单元（学生已掌握，同样不算超纲）：" + priorWordsText(u)
             : "",
           "已学功能词：" + funcText(u),
+          phonicsWords(u).length
+            ? "本单元语音板块词（教材要求辨音，同样算已学）：" + phonicsWordsText(u)
+            : "",
           "已学语法·本单元（句型表原文）：\n" + patternsText(u),
           priorList(u).length ? "已学语法·前序单元：\n" + priorPatternsText(u) : "",
           "兴趣与情境：" +
