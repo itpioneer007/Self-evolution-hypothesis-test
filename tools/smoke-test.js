@@ -636,6 +636,62 @@ async function main() {
     SHT.llm.call = originalCall4;
   }
 
+  console.log('--- 精英保留：变差不当场退，连续没变好才退回最好那版 ---');
+  const drafts = ['A', 'B', 'C', 'D'].map(function (k) {
+    return {
+      prompt: k + '版题干：选出「教室」的英文。',
+      options: ['classroom', 'desk', 'canteen', 'office'],
+      answer: 'classroom', analysis: 'classroom 是教室。',
+      optionNotes: ['对', 'desk 是书桌', 'canteen 是食堂', 'office 是办公室']
+    };
+  });
+  const draftScores = [84, 80, 78, 76];
+  const genFeedbacks = [];
+  let draftIdx = 0;
+  const originalElite = SHT.llm.call;
+  SHT.llm.call = async function (opts) {
+    if (opts.role === 'plan') {
+      return { ok: true, json: { plans: [{ kp: 'classroom 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }] } };
+    }
+    if (opts.role === 'generate') {
+      genFeedbacks.push(String(opts.user || ''));
+      const d = drafts[Math.min(draftIdx, drafts.length - 1)];
+      draftIdx += 1;
+      return { ok: true, json: d };
+    }
+    const idx = Math.max(0, Math.min(3, draftIdx - 1));
+    return { ok: true, json: {
+      passed: false, total_score: draftScores[idx], issue_type: 'generate',
+      feedback_to_thinker: '方案没问题', feedback_to_executor: 'B 项也成立，请换掉',
+      scores_detail: {
+        vocab_scope: { score: 15, reason: '全在已学范围内' },
+        grammar_match: { score: 12, reason: '搭配正确' }
+      } } };
+  };
+  try {
+    assert('回退阈值写死为连续两轮、分差五分',
+      SHT.pipeline.STALE_LIMIT === 2 && SHT.pipeline.REGRESS_DELTA === 5);
+    const r7 = await SHT.pipeline.runRound({ unit: SHT.curriculum, bookName: '测试教材', count: 1, onEvent: function () {} });
+    assert('四轮都跑满，没有提前判通过', r7.rounds.length === 4, String(r7.rounds.length));
+    assert('分数走势是 84 → 80 → 78 → 76',
+      r7.rounds.map(function (r) { return r.score; }).join(',') === '84,80,78,76',
+      r7.rounds.map(function (r) { return r.score; }).join(','));
+    assert('只差 4 分的那一轮不回退（当波动处理）',
+      !/连续 2 轮重出都没超过/.test(genFeedbacks[2]));
+    assert('连续两轮没变好且差 6 分，才退回历史最佳版',
+      /连续 2 轮重出都没超过/.test(genFeedbacks[3]), genFeedbacks[3]);
+    assert('退回的是历史最高分那版题面',
+      genFeedbacks[3].indexOf('A版题干') >= 0 && /84 分/.test(genFeedbacks[3]));
+    assert('回退说明带着上一版做得好的原因',
+      /上一版做得好的地方/.test(genFeedbacks[3]) && /全在已学范围内/.test(genFeedbacks[3]));
+    assert('回退说明带着最近这版的问题',
+      /最近这版的问题/.test(genFeedbacks[3]) && /B 项也成立/.test(genFeedbacks[3]));
+  } catch (e) {
+    assert('精英保留流程不抛异常', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    SHT.llm.call = originalElite;
+  }
+
 }
 
 main().then(function () {

@@ -11,6 +11,9 @@
 
   const MAX_ROUNDS = 4;
   const PASS_LINE = 85;
+  /* 变差不当场回退：分数本身有波动，连着几轮都没超过最好那版才退。 */
+  const STALE_LIMIT = 2;
+  const REGRESS_DELTA = 5;
 
   /* 查重指纹：题干+选项+答案 归一化后拼串，只拦「整套照搬」，不碰正常同考点不同题。 */
   function normalize(s) {
@@ -114,6 +117,35 @@
   };
   const VETO_KEYS = ['answer_uniqueness', 'prompt_answer_alignment'];
 
+  function cloneQuestion(q) {
+    return JSON.parse(JSON.stringify(q));
+  }
+
+  /* 高分维度的 reason 就是这一版做得好的地方，回退时原样带回去，避免改 A 时把 B 也改坏。 */
+  function goodReasons(q) {
+    const d = (q && q.scoresDetail) || {};
+    return Object.keys(SCORE_CAPS).filter(function (k) {
+      const s = Number(d[k] && d[k].score);
+      return isFinite(s) && s >= SCORE_CAPS[k] - 2 && !!d[k].reason;
+    }).map(function (k) {
+      return String(d[k].reason);
+    }).slice(0, 4);
+  }
+
+  function revertFeedback(best, q, staleRounds) {
+    const lines = [
+      '连续 ' + staleRounds + ' 轮重出都没超过上一版（' + best.score + ' 分），现在退回上一版重写，不要另起炉灶。',
+      '上一版题干：' + (best.q.prompt || ''),
+      '上一版选项：' + (best.q.options || []).join(' / '),
+      '上一版答案：' + (best.q.answer || ''),
+    ];
+    if (best.reasons.length) lines.push('上一版做得好的地方：' + best.reasons.join('；') + '。');
+    if (q.feedbackToExecutor) lines.push('最近这版的问题：' + q.feedbackToExecutor);
+    if (q.feedback) lines.push('方案层面：' + q.feedback);
+    lines.push('请保留上一版的优点，只改掉指出的问题。');
+    return lines.join('\n');
+  }
+
   function reviewScore(v) {
     const raw = (v && v.scores_detail && typeof v.scores_detail === 'object') ? v.scores_detail : {};
     const keys = Object.keys(SCORE_CAPS);
@@ -160,6 +192,8 @@
     let prevQuestions = null;    // 上一轮题目快照，已通过的题跨轮保留、不重新生成
     let planFeedback = [];       // 方案层退回的原因，跨轮带下去
     const seen = [];             // 查重记录：只收已达标（passed）的题，未达标的不记
+    const bestOf = [];           // 每个题位的历史最佳：题面 + 分数 + 高分原因
+    const staleOf = [];          // 每个题位连续几轮没超过历史最佳
 
     for (let roundNo = 1; roundNo <= MAX_ROUNDS; roundNo += 1) {
       const reuse = !!plans;
@@ -278,9 +312,29 @@
         }
         if (q.passed) {
           seen.push(q);
+          genFeedback[i] = '';
         } else {
           if (q.feedback) feedbacks.push(q.feedback);
           roundFeedbacks.push(q.feedback || q.feedbackToExecutor || '');
+          /* 精英保留：变差一轮不动，连着几轮都没超过最好那版才退回，并带上好坏两面的原因。 */
+          const b = bestOf[i];
+          if (typeof q.score === 'number' && (!b || q.score > b.score)) {
+            bestOf[i] = { q: cloneQuestion(q), score: q.score, reasons: goodReasons(q) };
+            staleOf[i] = 0;
+            genFeedback[i] = q.feedbackToExecutor || '';
+          } else if (typeof q.score === 'number') {
+            staleOf[i] = (staleOf[i] || 0) + 1;
+            if (staleOf[i] >= STALE_LIMIT && b.score - q.score >= REGRESS_DELTA) {
+              genFeedback[i] = revertFeedback(b, q, staleOf[i]);
+              staleOf[i] = 0;
+              onEvent({ role: 'generate', text: '第 ' + roundNo + ' 轮 · 第 ' + no +
+                ' 题：连续多轮没变好，退回历史最佳版重写', round: roundNo, no: no });
+            } else {
+              genFeedback[i] = q.feedbackToExecutor || '';
+            }
+          } else {
+            genFeedback[i] = q.feedbackToExecutor || '';
+          }
         }
         questions.push(q);
         onEvent({ role: 'verify', text: '第 ' + roundNo + ' 轮 · 第 ' + no + ' 题：' +
@@ -316,9 +370,6 @@
         planFeedback = feedbacks.length ? feedbacks.slice(0, 6) :
           ['上一轮题目质量不足，请写清目标词汇、情境和切入点后重做方案'];
       } else {
-        genFeedback = questions.map(function (q) {
-          return q.passed === true ? '' : (q.feedbackToExecutor || '');
-        });
         planFeedback = [];
       }
     }
@@ -331,6 +382,8 @@
     fillPlans: fillPlans,
     isRepeat: isRepeat,
     MAX_ROUNDS: MAX_ROUNDS,
-    PASS_LINE: PASS_LINE
+    PASS_LINE: PASS_LINE,
+    STALE_LIMIT: STALE_LIMIT,
+    REGRESS_DELTA: REGRESS_DELTA
   };
 })(window);

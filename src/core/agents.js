@@ -306,7 +306,7 @@
           lines.push("");
         }
         if (ctx.feedback && ctx.feedback.length) {
-          lines.push("反馈角色指出这道题的问题如下，重出时必须逐条改掉：");
+          lines.push("重出这道题时要遵守的要求如下，必须逐条落实；其中可能有退回上一版的说明，上一版的优点要保留：");
           ctx.feedback.forEach(function (f, i) {
             lines.push(i + 1 + ". " + f);
           });
