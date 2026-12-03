@@ -73,8 +73,8 @@
   /**
    * 发一次 chat/completions。
    * @param {object} opts {role, system, user, json, temperature, maxTokens, timeoutMs}
-   * @returns {Promise<{ok:boolean, json?:object, text?:string, usage?:object, ms:number, error?:object}>}
-   * 不抛异常：失败也返回对象，调用方据 error.type 决定重试还是记失败。
+   * @returns {Promise<{ok:boolean, json?:object, text?:string, usage?:object, ms:number, message?:string, errorType?:string}>}
+   * 不抛异常：失败也返回对象，调用方据 errorType 决定重试还是记失败。
    */
   async function call(opts) {
     const cfg = load();

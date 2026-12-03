@@ -59,6 +59,47 @@ async function main() {
     lack.slice().sort().join(',') === WL.knownGaps.slice().sort().join(','),
     '实际缺失 ' + (lack.join(',') || '无') + ' / 记录 ' + (WL.knownGaps.join(',') || '无'));
 
+  console.log('--- 累计已学画像 ---');
+  const unitOne = SHT.setUnit('U1');
+  assert('U1 前面没有单元，前序已学为空',
+    unitOne.priorUnits.length === 0 && unitOne.priorWords.length === 0);
+  const unitTwo = SHT.setUnit('U2');
+  assert('U2 把 U1 整体记为已学',
+    unitTwo.priorUnits.map(function (x) { return x.id; }).join(',') === 'U1');
+  assert('前序词等于 U1 词表扣除与本单元重复的部分',
+    unitTwo.priorWords.length === (function () {
+      const own = {};
+      unitTwo.words.forEach(function (w) { own[w.en.toLowerCase()] = true; });
+      return SHT.BOOKS.current().getUnit('U1').words.filter(function (w) {
+        return !own[w.en.toLowerCase()];
+      }).length;
+    })());
+  assert('前序词与本单元词不重叠',
+    (function () {
+      const own = {};
+      unitTwo.words.forEach(function (w) { own[w.en.toLowerCase()] = true; });
+      return unitTwo.priorWords.every(function (w) { return !own[w.en.toLowerCase()]; });
+    })());
+  const priorSample = unitTwo.priorWords[0].en;
+  const planPrior = SHT.ROLES.plan.user({ unit: unitTwo, bookName: '测试教材', count: 5 });
+  const genPrior = SHT.ROLES.generate.user({
+    unit: unitTwo, bookName: '测试教材',
+    plan: { kp: 'get up 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }
+  });
+  const verPrior = SHT.ROLES.verify.user({
+    unit: unitTwo, bookName: '测试教材', bookMeta: {},
+    plan: { kp: 'get up 的词义', ability: 'vocab', level: '认', angle: '中英匹配' },
+    question: { prompt: '选出「起床」的英文。', options: ['get up', 'go to bed', 'lunch', 'early'],
+      answer: 'get up', analysis: 'get up 是起床。', optionNotes: ['a', 'b', 'c', 'd'] }
+  });
+  assert('方案提示词写明前序单元与前序已学词',
+    /已经学完：U1/.test(planPrior) && planPrior.indexOf(priorSample) >= 0);
+  assert('执行提示词把前序词列为可用词表',
+    /前序单元已学/.test(genPrior) && genPrior.indexOf(priorSample) >= 0);
+  assert('反馈提示词把前序词算进已学词汇',
+    /已学词汇·前序单元/.test(verPrior) && verPrior.indexOf(priorSample) >= 0);
+  SHT.setUnit('U1');
+
   console.log('--- 角色边界与提示词硬约束 ---');
   const sysPlan = SHT.ROLES.plan.system();
   const sysGen = SHT.ROLES.generate.system();

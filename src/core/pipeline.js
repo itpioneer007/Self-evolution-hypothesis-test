@@ -43,6 +43,16 @@
     });
   }
 
+  /* llm.call 失败时把原因放在 message / errorType 上，不是嵌套的 error 对象。 */
+  function failText(res, fallback) {
+    if (!res) return fallback;
+    return String(res.message || (res.error && res.error.message) || fallback);
+  }
+
+  function failType(res) {
+    return String((res && (res.errorType || (res.error && res.error.type))) || 'unknown');
+  }
+
   function normalizePlan(p) {
     return {
       kp: String((p && p.kp) || ''),
@@ -136,7 +146,7 @@
           prevPlans: prevPlans
         });
         if (!planRes.ok) {
-          errors.push({ round: roundNo, role: 'plan', message: planRes.error ? planRes.error.message : '方案没返回' });
+          errors.push({ round: roundNo, role: 'plan', type: failType(planRes), message: failText(planRes, '方案没返回') });
           break;
         }
         const rawPlans = Array.isArray(planRes.json && planRes.json.plans) ? planRes.json.plans : [];
@@ -172,7 +182,7 @@
         });
         if (!gen.ok) {
           errors.push({ round: roundNo, no: no, role: 'generate',
-            message: gen.error ? gen.error.message : '没出题' });
+            type: failType(gen), message: failText(gen, '没出题') });
           continue;
         }
         let q = snapshot(gen.json, plan, no);
@@ -215,7 +225,7 @@
           q.feedback = '没收到打分';
           q.issueType = 'plan';
           errors.push({ round: roundNo, no: no, role: 'verify',
-            message: ver.error ? ver.error.message : '没给分数' });
+            type: failType(ver), message: failText(ver, '没给分数') });
         } else {
           const v = ver.json || {};
           const score = Number(v.total_score);
