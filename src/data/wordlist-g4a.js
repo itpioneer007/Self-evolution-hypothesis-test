@@ -22,10 +22,10 @@
     source: '国家中小学智慧教育平台 电子教材 湘少版四年级上册（书末 Word List，第 71–74 页）',
     sourceUrl: 'https://basic.smartedu.cn/tchMaterial',
     resourceId: '047804b0-099d-404c-bb0d-3e03d22aac75',
-    method: '按官方教材书末 Word List 逐页录入，保留黑体/蓝体要求与印刷页码',
+    method: '从官方 PDF 原文（书末 Word List，第 71–74 页）抽文字层逐条核对，保留黑体/蓝体要求与印刷页码',
     ipaNote: '音标不由教材提供：原 111 词沿用三份教师整理表，其余为本项目补注，待复核',
-    checkedAt: '2026-12-03',
-    status: '已按官方电子教材录入，待与纸质书逐页复核'
+    checkedAt: '2026-12-04',
+    status: '已与官方 PDF 原文全量核对：172 条全部命中、无漏收；PDF 存于 docs/textbooks/，不入库'
   };
 
   // 教材词表比官方词表少的条目；为空表示覆盖完整
