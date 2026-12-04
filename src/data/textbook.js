@@ -285,20 +285,17 @@
       ],
       "passage": "A：Welcome to school!\n     This is our classroom.\n     That is the playground.\n     This is the library.\nB：Shh…\nA：It’s lunchtime. Let’s go and eat.",
       "phonics": {
-        "focus": "自然拼读：lion, letter, line, light",
-        "note": "来自课程大纲自然拼读栏",
+        "letter": "Ll",
+
+        "focus": "自然拼读（字母 Ll，本页练同一个音）：letter, line, light",
+        "note": "官方教材第 5 页 Let's Chant，板块只有这 3 个词（lion 是本单元正式词，不在语音板块内）",
         "pairs": [
           [
-            "lion",
-            "letter"
-          ],
-          [
-            "line",
-            "light"
+            "letter",
+            "line"
           ]
         ],
         "extras": [
-          "lion",
           "letter",
           "line",
           "light"
@@ -462,7 +459,9 @@
       ],
       "passage": "A: What time do you get up?\nB: Hmm… I get up at 7:00. \nA: Look at the alarm clock.\nB:It’s still early.\nMum: It’s 7:30 now. It’s time to have breakfast.\nA:Hurry up!\nA&B: Bye, Mum.\nMum: Bye.",
       "phonics": {
-        "focus": "自然拼读：milk, monkey, mango, moon",
+        "letter": "Mm",
+
+        "focus": "自然拼读（字母 Mm，本页练同一个音）：milk, monkey, mango, moon",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -574,7 +573,9 @@
       ],
       "passage": "A：I’m hungry.\nB：Me too.\nA: I like dumplings.\nC: I like rice, fish and vegetables.\n    What do you like,Peter?\nB: I like bread, chicken and vegetables.\n    I like hamburgers.",
       "phonics": {
-        "focus": "自然拼读：nose, night, nine, net",
+        "letter": "Nn",
+
+        "focus": "自然拼读（字母 Nn，本页练同一个音）：nose, night, nine, net",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -726,7 +727,9 @@
       ],
       "passage": "Guide: Welcome!\nA: Look at the elephant.\nB: It's big and tall.\n    What’s that?\nC: Is it a lion?\nA: No, it isn’t. It’s a strong tiger.\nB: Look at the panda. It’s cute.\nA: I like pandas.\nC: I like monkeys. They’re funny.",
       "phonics": {
-        "focus": "自然拼读：cold, rose, photo, phone",
+        "letter": "Oo",
+
+        "focus": "自然拼读（字母 Oo，本页练同一个音）：cold, rose, photo, phone",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -873,7 +876,9 @@
       ],
       "passage": "A: Look! Benny can jump high.\nB: Yes. He can play basketball well.\nA: Can you play basketball, Mingming?\nB: Yes, I can. \nC:Come and join us.\nA:I can’t play basketball.\nB: Have a try.\nA: OK.",
       "phonics": {
-        "focus": "自然拼读：dolly, hot, socks, pot",
+        "letter": "Oo",
+
+        "focus": "自然拼读（字母 Oo，本页练同一个音）：dolly, hot, socks, pot",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -1000,7 +1005,9 @@
       ],
       "passage": "A: Look at these flowers. \nB: They’re beautiful.\nBirds: Tweet, tweet!\nA: What are those?\nB: They’re birds. They live in the trees.\nA: Look! Those are kites. \nB: They look like birds.",
       "phonics": {
-        "focus": "自然拼读：panda, paper, pear, potato",
+        "letter": "Pp",
+
+        "focus": "自然拼读（字母 Pp，本页练同一个音）：panda, paper, pear, potato",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -1107,7 +1114,9 @@
       ],
       "passage": "A: Whose watch is this?\nB: I don’t know.\n     That's Jerry‘s.\nA: Hi, Jerry. Is this your watch?\nC: Yes, it is. Thank you.\nB: Zip your bag, please.\nC: OK.Goodbye.\nA&B: Bye.",
       "phonics": {
-        "focus": "自然拼读：queen, quiet, quilt, quarter",
+        "letter": "Qq",
+
+        "focus": "自然拼读（字母 Qq，本页练同一个音）：queen, quiet, quilt, quarter",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -1252,7 +1261,9 @@
       ],
       "passage": "Liling takes Dongdong to the library.\nThey are in the reading room.\n\nA: Ha-ha, it’s interesting.\nB: Shh! Don’t talk here.\nA: Don’t write on the book.\nB: I’m sorry.\nA: Don’t eat in the library.\nB: OK.",
       "phonics": {
-        "focus": "自然拼读：red, robot, run, rope",
+        "letter": "Rr",
+
+        "focus": "自然拼读（字母 Rr，本页练同一个音）：red, robot, run, rope",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -1359,7 +1370,9 @@
       ],
       "passage": "A: Welcome to my home! Come in, please.\nB: Thank you.\nA: This is the living room. \nB: It’s big.\nA: This is the kitchen. \nC:It’s clean.\n    Is this your bedroom, Mingming?\nA: Yes, it is.\nD: It’s tidy.",
       "phonics": {
-        "focus": "自然拼读：sea, sit, say, sand",
+        "letter": "Ss",
+
+        "focus": "自然拼读（字母 Ss，本页练同一个音）：sea, sit, say, sand",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [
@@ -1502,7 +1515,9 @@
       ],
       "passage": "A: This is my family photo.\nB: What's your father's job?\nA: He’s a policeman.\nB: Is she your mother?\nA: Yes, she is.\nB: What’s her job?\nA: She’s a basketball player. \nB: I like basketball. I want to be a basketball player too.\nC: Wonderful!",
       "phonics": {
-        "focus": "自然拼读：two, toy, tiger, taxi",
+        "letter": "Tt",
+
+        "focus": "自然拼读（字母 Tt，本页练同一个音）：two, toy, tiger, taxi",
         "note": "来自课程大纲自然拼读栏",
         "pairs": [
           [

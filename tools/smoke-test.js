@@ -135,21 +135,43 @@ async function main() {
     unit: unitTwo, bookName: '测试教材',
     plan: { kp: 'get up 的词义', ability: 'vocab', level: '认', angle: '中英匹配' }
   });
-  assert('语音点凑够 3 个同首字母词时，执行角色拿到具体的同类词',
+  assert('语音板块整组同音，同类项由代码直接点名',
     /出反选：3 个同类选项直接取/.test(genPhonics) && /milk、monkey、mango/.test(genPhonics));
-  assert('异类词被限定首字母与同类组不同', /首字母不能是 m/.test(genPhonics));
-  assert('语音点里剩余的同首字母词不许当异类',
-    /包括没被选作同类项的那几个/.test(genPhonics));
+  assert('异类词限定为语音板块之外的已学词',
+    /异类选项从下面这批词里挑/.test(genPhonics) &&
+    !/异类选项从下面这批词里挑一个意思贴近的：[^；\n]*moon/.test(genPhonics));
+  assert('语音板块里的词一律不许当异类',
+    /任何一个当异类都是错题/.test(genPhonics));
   assert('反馈角色的画像里单列语音板块词，不把它算超纲',
     /语音板块词/.test(verPrior) && verPrior.indexOf('mango') >= 0);
   assert('非语音题不注入语音规则', genVocab.indexOf('本单元语音点') < 0);
   const u4 = SHT.setUnit('U4');
   const genPhonics4 = SHT.ROLES.generate.user({
     unit: u4, bookName: '测试教材',
-    plan: { kp: 'c 与 ph 的发音', ability: 'phonics', level: '认', angle: '首音辨音' }
+    plan: { kp: 'o 的发音', ability: 'phonics', level: '认', angle: '首音辨音' }
   });
-  assert('语音点凑不齐 3 个同首字母词时，改考词义而不是硬出反选',
-    /改考词义辨识/.test(genPhonics4) && !/出反选/.test(genPhonics4));
+  assert('U4 首字母各异但同音，照样能出反选（不再退化成词义题）',
+    /出反选/.test(genPhonics4) && /cold、rose、photo/.test(genPhonics4));
+  assert('U4 的异类候选里不含板块内的 phone',
+    !/异类选项从下面这批词里挑一个意思贴近的：[^。\n]*phone/.test(genPhonics4));
+  const u1 = SHT.setUnit('U1');
+  assert('U1 语音板块与官方一致，只有 letter/line/light 三个词',
+    SHT.setUnit('U1').phonics.extras.join(',') === 'letter,line,light');
+  SHT.setUnit('U1');
+
+  assert('语音点渲染成「字母 + 例词 + 读音相同」，不拆成两组',
+    /语音点：字母 Oo，例词 cold、rose、photo、phone/.test(SHT.ROLES.plan.user({
+      unit: SHT.setUnit('U4'), bookName: '测试教材', count: 5
+    })) && /这几个例词读音相同/.test(SHT.ROLES.plan.user({
+      unit: SHT.curriculum, bookName: '测试教材', count: 5
+    })));
+  assert('plan 被禁止自己从例词里拆字母组合',
+    /不许自己从例词里拆字母组合/.test(SHT.ROLES.plan.system()));
+  const sysVerPhonics = SHT.ROLES.verify.system();
+  assert('反馈角色明确异类项不在语音板块是正确做法',
+    /异类项不在语音板块是正确做法/.test(sysVerPhonics));
+  assert('反馈角色只在异类项也是板块词时才判0',
+    /异类项也来自本单元语音板块/.test(sysVerPhonics) && /没有答案，此项判 0/.test(sysVerPhonics));
   SHT.setUnit('U1');
 
   console.log('--- 角色边界与提示词硬约束 ---');

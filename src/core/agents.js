@@ -68,13 +68,13 @@
   }
 
   function phonicsText(u) {
-    const pairs = (u.phonics && u.phonics.pairs) || [];
-    if (!pairs.length) return "本册没有语音板块，不要出语音题。";
-    return pairs
-      .map(function (p) {
-        return p.join(" / ");
-      })
-      .join("；");
+    const words = phonicsWords(u);
+    if (!words.length) return "本册没有语音板块，不要出语音题。";
+    const letter = (u.phonics && u.phonics.letter) || "";
+    return (
+      (letter ? "字母 " + letter + "，" : "") +
+      "例词 " + words.join("、") + "（教材这一页只练一个音，这几个例词读音相同）"
+    );
   }
 
   /* 语音点里的词去重后按出现顺序排；反选题靠这个数判断够不够凑两组。 */
@@ -102,25 +102,23 @@
     return phonicsWords(u).join("、");
   }
 
-  /* 按首字母分组。四上的语音板块是按字母/字母组合教的，拼写比音标可靠：
-     模型判断「首音同不同」经常出错（把 moon 当异类），判断首字母不会。 */
-  function phonicsGroups(u) {
-    const map = {};
-    phonicsWords(u).forEach(function (w) {
-      const k = String(w).charAt(0).toLowerCase();
-      if (!map[k]) map[k] = [];
-      map[k].push(String(w));
-    });
-    return map;
-  }
-
-  function phonicsGroupText(u) {
-    const groups = phonicsGroups(u);
-    return Object.keys(groups)
-      .map(function (k) {
-        return k + " 开头：" + groups[k].join("、");
-      })
-      .join("；");
+  /* 教材每个单元的语音板块只练一个音，板块里的词互相同音，这是教材给的既定事实，
+     不需要模型判断音标，也不需要靠首字母猜（U4 的 cold/rose/photo/phone 首字母各不相同却同音）。
+     反选题的异类项必须从板块之外取。 */
+  function phonicsOutsiders(u, limit) {
+    const inside = {};
+    phonicsWords(u).forEach(function (w) { inside[String(w).toLowerCase()] = true; });
+    const seen = {};
+    const out = [];
+    [].concat(u.words.map(function (w) { return w.en; }),
+      (u.priorWords || []).map(function (w) { return w.en; }))
+      .forEach(function (w) {
+        const key = String(w).toLowerCase();
+        if (inside[key] || seen[key]) return;
+        seen[key] = true;
+        out.push(String(w));
+      });
+    return out.slice(0, limit || 20);
   }
 
   SHT.ROLES = {
@@ -138,7 +136,7 @@
           "1. 数量恰好等于用户给的本轮题数，一条不多、一条不少。少一条就少一道题。",
           "2. 每个考点必须能在给定词表、句型或语音点里落地，不许考不在其中的内容。",
           "3. 每道题考查点唯一：一条只针对一个词、一个句型或一组发音，不把时态、冠词、介词、生词堆在一条里，避免连锁失分。",
-          "4. kp 写清具体考哪个词、哪个句型、哪组发音，例：classroom 的词义 / This is our ... 句型 / lion 与 line 的 l 发音。不许写「词汇」「语法」这种空话。",
+          "4. kp 写清具体考哪个词、哪个句型、哪组发音，例：classroom 的词义 / This is our ... 句型 / letter 与 line 的 l 发音。不许写「词汇」「语法」这种空话。",
           "5. ability 只能取：vocab / spelling / sentence / phonics / grammar。",
           "6. level 只能取：认 / 辨 / 用 / 表达。",
           "7. 认知层次必须匹配学段：小学低年级以「认 / 辨」（记忆·理解）为主，小学高年级以「辨 / 用」（理解·应用）为主，初中以「用 / 表达」（应用·分析）为主。一份方案不得通吃所有年级，层次分布要贴合当前教材年级，不许全部堆在最高层，也不许全部是最低层。",
@@ -148,6 +146,9 @@
           "11. 几条考点互不重复；相邻两条尽量同话题，便于互相呼应。",
           "12. 如果被要求按反馈修订方案，只改方案本身（考点描述、情境、切入点），让它更具体、更好执行，不写题目；已通过的考点原样保留，未通过的考点只能修正描述，不得换成别的考点。",
           "13. 只输出 JSON，不要输出题目内容。",
+          "14. 考语音时，语音点已写明「字母 + 例词 + 这几个例词读音相同」。kp 只能围绕这组例词的共同读音来写（例：字母 Oo 这组例词的读音），",
+          "    不许自己从例词里拆字母组合、也不许指定具体音标。反例：语音点给的是 cold、rose、photo、phone 四个词，却写成「ph 的发音」——",
+          "    那是从 photo 一个词里自己抠出来的组合，会把题目带成考 ph 而不是考这一页的音。",
         ].join("\n");
       },
       user: function (ctx) {
@@ -333,33 +334,20 @@
           if (!words.length) {
             lines.push("本单元没有语音板块，改考词义辨识：从本单元新学词里挑一个出中英匹配，不要出语音题。");
           } else {
-            lines.push("语音点按首字母分组：" + phonicsGroupText(u));
-            const groups = phonicsGroups(u);
-            const keys = Object.keys(groups).filter(function (k) { return groups[k].length >= 3; });
-            if (keys.length) {
-              const k = keys[0];
-              const others = u.words
-                .map(function (w) { return w.en; })
-                .filter(function (w) { return String(w).charAt(0).toLowerCase() !== k; });
-              lines.push(
-                "出反选：3 个同类选项直接取 " + groups[k].slice(0, 3).join("、") + "（都是 " + k + " 开头）；",
-              );
-              lines.push(
-                "第 4 个异类选项从这些本单元新学词里挑一个意思贴近的，首字母不能是 " + k + "：" +
-                  others.slice(0, 20).join("、"),
-              );
-              lines.push(
-                "问「哪一个读音与其他三个不同」。异类词不许从语音点里挑——" +
-                  words.join("、") +
-                  " 里 " +
-                  k +
-                  " 开头的词都不能当异类，包括没被选作同类项的那几个。",
-              );
-            } else {
-              lines.push(
-                "语音点里没有任何一个首字母凑够 3 个词，出不了反选，改考词义辨识：从本单元新学词里挑一个出中英匹配。",
-              );
-            }
+            lines.push(
+              "语音板块的 " + words.length + " 个词（" + words.join("、") + "）同属一个音，这一页练的就是这个音。",
+            );
+            lines.push(
+              "出反选：3 个同类选项直接取 " + words.slice(0, 3).join("、") + "；第 4 个异类选项从下面这批词里挑一个意思贴近的：" +
+                phonicsOutsiders(u).join("、"),
+            );
+            lines.push(
+              "问「哪一个读音与其他三个不同」。异类词绝对不许可来自语音板块，" +
+                words.join("、") + " 里任何一个当异类都是错题。",
+            );
+            lines.push(
+              "如果语音板块不足 3 个词，就没有同类项可凑，改考词义辨识，不要硬出语音题。",
+            );
           }
           lines.push("");
         }
@@ -389,9 +377,11 @@
           "2. 语法匹配 grammar_match（12分）：题目考查的核心用词或语法点，是否与已学内容和出题方案的要求完全一致。",
           "3. 情境趣味性 interest_context（8分）：题干是否结合画像里的兴趣与话题？语境是否自然真实，避免干巴巴的纯语法操练。",
           "4. 干扰项质量 distractor_quality（12分）：错误选项是否具备合理迷惑性？一眼假的、完全无关的词扣分；各选项说明是否说清错在哪个词、哪条规则。",
-          "    语音题如果是反选（3 个词同一首字母或同一字母组合、1 个词不同，问哪一个不同），这种设计本身不算干扰项不合格；只看两件事：4 个词是否都在已学词汇内（语音板块词也算已学），以及那个异类词的首字母是不是真的与其余三项不同。",
-          "    异类词与其余三项首字母相同（例如 milk / monkey / mango 里把 moon 当异类），说明四个词根本同音，answer_uniqueness 直接判 0。",
+          "    语音反选题（3 个词同音、1 个词读音不同，问哪一个不同）是例外：异类项本来就该与三个同类项读音无关，这是题目设计目的，不扣分、不判低分。",
           "5. 答案唯一性 answer_uniqueness（10分）：把另外三个选项逐个代回题干读一遍，只要有一项也成立就判0分。let / let's / let me、a / an、is / are 这类同源形式最容易两项都对。此项0分时总分直接压到85分以下。",
+          "    语音反选题的判法（只看这一条，别用别的标准）：",
+          "      3 个同类项都来自本单元语音板块、异类项不来自语音板块 → 设计正确，此项满分。异类项不在语音板块是正确做法，绝不因此判 0 或扣分。",
+          "      异类项也来自本单元语音板块（例如板块是 milk/monkey/mango/moon，却把 moon 当异类）→ 四个词实际同音，没有答案，此项判 0。",
           "6. 无歧义 no_ambiguity（8分）：题干表达是否清晰？有无中式英语或文化误解？",
           "7. 认知负荷 cognitive_load（8分）：句子长度、生词密度、选项数量是否超出该年级承受能力（四年级题干不超过10–12个词）。",
           "8. 格式规范 format_compliance（7分）：是否严格输出JSON？四个选项互不相同、答案与某一项完全一致、四项 optionNotes 都填了、解析不超过25个字。",
